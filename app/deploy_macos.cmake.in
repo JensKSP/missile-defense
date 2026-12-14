@@ -36,7 +36,7 @@ endif()
 # ---- 1. Qt -------------------------------------------------------------------
 message(STATUS "macdeployqt: bundling Qt into ${bundle}")
 execute_process(
-  COMMAND "${macdeployqt}" "${bundle}" -always-overwrite
+  COMMAND "${macdeployqt}" "${bundle}" -always-overwrite -no-codesign
   RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "macdeployqt failed (code ${rc})")
@@ -85,6 +85,47 @@ if(NOT icd_json MATCHES "\\.\\./\\.\\./\\.\\./Frameworks/")
     "here. Manifest contents:\n${icd_json}")
 endif()
 file(WRITE "${icd_dir}/MoltenVK_icd.json" "${icd_json}")
+
+# macdeployqt can copy a pair of dylibs but leave one linked to Homebrew
+# or to an @rpath that misses its neighbour (e.g. Brotli 1.2.1). Only
+# redirect references to matching files already staged in Frameworks.
+file(GLOB bundled_libs "${frameworks}/*.dylib")
+foreach(lib IN LISTS bundled_libs)
+  execute_process(COMMAND otool -L "${lib}" OUTPUT_VARIABLE load_commands
+                  COMMAND_ERROR_IS_FATAL ANY)
+  string(REPLACE "\n" ";" lines "${load_commands}")
+  foreach(line IN LISTS lines)
+    string(STRIP "${line}" line)
+    if(NOT line MATCHES "^((/opt/homebrew/|/usr/local/(opt|Cellar|[Hh]omebrew)/|@rpath/)[^ ]+[.]dylib) [(]")
+      continue()
+    endif()
+    set(old "${CMAKE_MATCH_1}")
+    get_filename_component(name "${old}" NAME)
+    if(NOT EXISTS "${frameworks}/${name}")
+      if(old MATCHES "^@rpath/")
+        continue() # May resolve outside Frameworks, e.g. in the OS Swift runtime.
+      endif()
+      message(FATAL_ERROR "${lib} requires ${old}, missing from the bundle")
+    endif()
+    if(lib STREQUAL "${frameworks}/${name}")
+      # otool lists a dylib's own install name before its dependencies.
+      if(NOT old STREQUAL "@rpath/${name}")
+        execute_process(COMMAND install_name_tool -id "@rpath/${name}" "${lib}"
+                        COMMAND_ERROR_IS_FATAL ANY)
+      endif()
+    else()
+      execute_process(COMMAND install_name_tool -change "${old}" "@loader_path/${name}" "${lib}"
+                      COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+  endforeach()
+endforeach()
+
+# Keep the trainer beside md_app, but only after macdeployqt has scanned
+# the executables. A wheel is a ZIP archive and cannot be inspected by otool.
+set(trainer_wheel "@MD_TRAINER_WHEEL@")
+if(trainer_wheel)
+  file(COPY "${trainer_wheel}" DESTINATION "${bundle}/Contents/MacOS")
+endif()
 
 # ---- 3. Signature ------------------------------------------------------------
 # Not optional, even locally: the linker ad-hoc signs every arm64 binary it

@@ -123,7 +123,7 @@ MACOSX_DEPLOYMENT_TARGET = "14.0"
 
 [project]
 name = "missile-defense"
-version = "0.9.2"
+version = "0.9.3"
 description = "Faithful Atari Missile Command clone — game + RL environment"
 readme = "README.md"
 license = { file = "LICENSE" }

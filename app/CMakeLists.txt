@@ -223,12 +223,10 @@ if(MD_TRAINER_WHEEL)
       "MD_TRAINER_WHEEL must be a file called missile_defense-<version>-<tags>.whl; "
       "app/install.cpp finds it by that name. Got: ${md_wheel_name}")
   endif()
+  # On macOS deploy_macos.cmake copies the wheel after macdeployqt runs.
   if(WIN32)
     install(FILES "${MD_TRAINER_WHEEL}" DESTINATION . COMPONENT game)
-  elseif(APPLE)
-    install(FILES "${MD_TRAINER_WHEEL}"
-      DESTINATION "md_app.app/Contents/MacOS" COMPONENT game)
-  else()
+  elseif(NOT APPLE)
     message(WARNING
       "MD_TRAINER_WHEEL is set on a platform where the trainer is a package. "
       "Ignoring it: pip into a distribution's interpreter is what PEP 668 refuses.")
