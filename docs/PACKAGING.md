@@ -170,7 +170,7 @@ difference below comes from one fact: **only Debian owns the interpreter.**
 |---|---|---|---|
 | Debian | `apt`, as `missile-defense-trainer` | — | `/usr/bin/missile-defense-trainer` on `PATH` |
 | Windows | the game, on request, with pip | `missile_defense-*.whl`, `HOW-TO-TRAIN.html` | the interpreter it installed into, recorded in `trainer.conf` |
-| macOS | the game, on request, with pip | the same two, inside `Contents/` | the same record |
+| macOS | the game, on request, with pip | the same two, inside `Contents/Resources/` | the same record |
 
 **This used to be three different mechanisms and is now two.** Windows shipped
 the Python package beside the exe with a `.cmd` launcher; macOS shipped a second

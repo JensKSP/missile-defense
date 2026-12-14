@@ -3,6 +3,9 @@ missile-defense (0.9.3-1) UNRELEASED; urgency=medium
   * The macOS application now looks for its bundled Brotli library inside
     the app. A copy built with Homebrew could fail to open on another Mac
     because it still looked for that library on the build machine.
+  * On macOS, TRAIN AI finds the trainer wheel and offline instructions
+    in the signed app's Resources folder. Storing the wheel beside the
+    executable could prevent the disk image from being built.
 
  -- Jens Köhler <jens@koehler-speyer.de>  Mon, 14 Dec 2026 14:28:00 +0100
 

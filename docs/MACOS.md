@@ -85,16 +85,18 @@ is installed.
 ## Packaging
 
 `poe dmg` writes a drag-to-Applications disk image to `build/release/`.
-The [deployment script](../app/deploy_macos.cmake.in) prepares **Missile Defense.app**
-in this order.
+The installer puts `HOW-TO-TRAIN.html` and the optional `MD_TRAINER_WHEEL` in
+`Contents/Resources`, where **TRAIN AI** looks for both. CI compares the bundled
+wheel with the tested arm64 wheel. A wheel in `Contents/MacOS` would be treated
+as unsigned code and prevent signing.
+
+The [deployment script](../app/deploy_macos.cmake.in) then prepares **Missile Defense.app**.
 
 1. `macdeployqt` copies Qt, the Cocoa plugin and the Vulkan loader.
 2. The script adds MoltenVK and rewrites its driver manifest to use the bundled
    library. It checks the bundled dynamic libraries for Homebrew paths and
    redirects sibling dependencies such as Brotli to the copies in `Contents/Frameworks`.
-3. If you set `MD_TRAINER_WHEEL`, the script copies the wheel beside the executable
-   after Qt finishes inspecting native binaries. CI supplies the tested arm64 wheel.
-4. The script signs nested code, signs the bundle, then verifies the signature.
+3. The script signs nested code, signs the bundle, then verifies the signature.
 
 The packaging job uses `otool -L` to check the executable and bundled libraries.
 A remaining Homebrew path fails the job before the disk image is uploaded.

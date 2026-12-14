@@ -120,13 +120,6 @@ foreach(lib IN LISTS bundled_libs)
   endforeach()
 endforeach()
 
-# Keep the trainer beside md_app, but only after macdeployqt has scanned
-# the executables. A wheel is a ZIP archive and cannot be inspected by otool.
-set(trainer_wheel "@MD_TRAINER_WHEEL@")
-if(trainer_wheel)
-  file(COPY "${trainer_wheel}" DESTINATION "${bundle}/Contents/MacOS")
-endif()
-
 # ---- 3. Signature ------------------------------------------------------------
 # Not optional, even locally: the linker ad-hoc signs every arm64 binary it
 # emits, step 1 rewrote load commands and thereby broke that signature, and an

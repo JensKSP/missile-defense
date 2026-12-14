@@ -181,8 +181,9 @@ jobs:
           # Unconditional, exactly like the Windows leg (its comment carries
           # the story): the guard used to test an environment variable no step
           # ever set, so the check never ran.
-          ls "$game/Contents/MacOS/"missile_defense-*.whl || {
-            echo "::error::no trainer wheel was staged inside the bundle" >&2
+          # A wheel is a resource. codesign treats files in MacOS as nested code.
+          cmp "$GITHUB_WORKSPACE"/wheel/*.whl "$game/Contents/Resources/"missile_defense-*.whl || {
+            echo "::error::the bundled trainer wheel is missing or differs from the tested wheel" >&2
             exit 1
           }
 
