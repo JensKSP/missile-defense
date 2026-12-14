@@ -11,8 +11,6 @@
 #include "projection.hpp"
 #include "terrain.hpp"
 
-#include <QLibraryInfo>
-#include <QVersionNumber>
 #include <QVulkanDeviceFunctions>
 #include <QVulkanInstance>
 
@@ -1480,15 +1478,14 @@ void Renderer::submit(std::vector<InstanceData>& inst, const std::vector<Pass>& 
     dev_->vkCmdEndRenderPass(cb);
     window_->frameReady();
 
-    // Before Qt 6.10, QVulkanWindow can reuse an acquire semaphore while
-    // its previous wait is pending (VUID-vkAcquireNextImageKHR-semaphore-01779).
-    // Drain the queue on those runtimes. Qt 6.10 waits on the frame's submit
-    // fence before acquire (QTBUG-135645), so it can overlap CPU and GPU work.
-    // Use the loaded library version in case the distribution upgraded Qt.
-    static const bool needs_queue_wait = QLibraryInfo::version() < QVersionNumber(6, 10, 0);
-    if (needs_queue_wait) {
-        dev_->vkQueueWaitIdle(window_->graphicsQueue());
-    }
+    // QVulkanWindow owns the swapchain and both sets of semaphores. Before
+    // Qt 6.10 it could reuse an acquire semaphore with a wait pending (01779).
+    // Qt fixed the acquire fence ordering in QTBUG-135645, but even 6.10.2
+    // still signals a per-frame semaphore that presentation may be using
+    // (00067 on lavapipe with validation layer 1.4.341). A submit fence alone
+    // cannot tell us when presentation is finished. Keep the queue wait until
+    // both paths validate cleanly without it. See docs/TESTING.md.
+    dev_->vkQueueWaitIdle(window_->graphicsQueue());
 
     window_->requestUpdate();
 }

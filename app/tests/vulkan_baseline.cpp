@@ -5,10 +5,9 @@
 // A bare `QVulkanWindow` with no project code in it, used to answer one
 // question: when the validation layer complains, is it complaining about us?
 //
-// The game works around VUID-vkAcquireNextImageKHR-semaphore-01779 only on
-// Qt releases before 6.10. Report the loaded Qt version alongside the messages
-// so test_vulkan_validation.py can check both the old defect and its upstream
-// fix (QTBUG-135645) independently of the game's renderer.
+// Qt 6.10 fixed acquire synchronization (01779, QTBUG-135645). Presentation
+// can still reuse a semaphore too early (00067). Report them separately so
+// a clean acquire cannot be mistaken for a clean frame.
 //
 // Built only when MD_VULKAN_VALIDATION is on, because without the layer there is
 // nothing to observe. Never installed.
@@ -33,7 +32,8 @@ constexpr int kFrames = 200;
 //: hardcoded frameLag) rather than how many messages the layer chose to print —
 //: the layer deduplicates after ten by default.
 std::set<std::uint64_t> g_semaphores;
-int g_reports = 0;
+int g_acquire_reports = 0;
+int g_submit_reports = 0;
 
 //: Whether a debug messenger was actually created. Without one there is nothing
 //: listening, and "no violations" would be indistinguishable from "not asked".
@@ -55,11 +55,17 @@ QVersionNumber g_layer_version;
 VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlagBitsEXT,
                                           VkDebugUtilsMessageTypeFlagsEXT,
                                           const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
-    if (data->pMessageIdName == nullptr ||
-        std::string_view(data->pMessageIdName).find("01779") == std::string_view::npos) {
+    if (data->pMessageIdName == nullptr) {
         return VK_FALSE;
     }
-    ++g_reports;
+    const std::string_view id(data->pMessageIdName);
+    if (id == "VUID-vkQueueSubmit-pSignalSemaphores-00067") {
+        ++g_submit_reports;
+    }
+    if (id != "VUID-vkAcquireNextImageKHR-semaphore-01779") {
+        return VK_FALSE;
+    }
+    ++g_acquire_reports;
     for (std::uint32_t i = 0; i < data->objectCount; ++i) {
         if (data->pObjects[i].objectType == VK_OBJECT_TYPE_SEMAPHORE) {
             g_semaphores.insert(data->pObjects[i].objectHandle);
@@ -80,13 +86,15 @@ class Renderer : public QVulkanWindowRenderer {
             // violations because it never had a messenger to hear them looks
             // exactly like a run reporting zero because there were none, and
             // only one of those means Qt is fixed.
-            std::printf(R"({"vuid_01779_reports": %d, "distinct_semaphores": %zu, )"
-                        R"("concurrent_frames": %d, "swapchain_images": %d, )"
+            std::printf(R"({"vuid_01779_reports": %d, "vuid_00067_reports": %d, )"
+                        R"("distinct_semaphores": %zu, "concurrent_frames": %d, )"
+                        R"("swapchain_images": %d, )"
                         R"("messenger_installed": %s, "validation_layer_available": %s, )"
                         R"("validation_layer_version": "%s", "qt_version": "%s"})"
                         "\n",
-                        g_reports, g_semaphores.size(), window_->concurrentFrameCount(),
-                        window_->swapChainImageCount(), g_messenger_installed ? "true" : "false",
+                        g_acquire_reports, g_submit_reports, g_semaphores.size(),
+                        window_->concurrentFrameCount(), window_->swapChainImageCount(),
+                        g_messenger_installed ? "true" : "false",
                         g_layer_available ? "true" : "false",
                         g_layer_version.toString().toUtf8().constData(), qVersion());
             std::fflush(stdout);

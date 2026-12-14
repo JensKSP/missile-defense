@@ -142,10 +142,17 @@ requires a live validation layer and debug messenger.
 * Before Qt 6.10, the bare window can reuse an acquire semaphore while its
   previous wait is still pending. On a deep enough swapchain the test expects
   `VUID-vkAcquireNextImageKHR-semaphore-01779` from the bare window.
-  The game waits for the queue to finish each frame on these runtimes.
-* [Qt 6.10 fixed the fence ordering](https://github.com/qt/qtbase/commit/8fc3bc67df2baf23ccd70802cfafc4d2153282e9).
-  The game can keep frames in flight and the bare window must report zero
-  occurrences of this error, regardless of swapchain depth.
+* [Qt 6.10 fixed the acquire fence ordering](https://github.com/qt/qtbase/commit/8fc3bc67df2baf23ccd70802cfafc4d2153282e9).
+  On these versions the bare window must report zero occurrences of 01779,
+  regardless of swapchain depth.
+
+Presentation has a [separate semaphore lifetime](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+Removing the queue wait on Qt 6.10.2 triggered
+`VUID-vkQueueSubmit-pSignalSemaphores-00067` in all four runtime scenarios
+with lavapipe and validation layer 1.4.341. The game keeps the wait on every
+Qt version. `poe vulkan-runtime` prints both counts for the bare window
+before checking the game. A clean acquire alone cannot justify removing the
+wait.
 
 ## The TDD loop
 

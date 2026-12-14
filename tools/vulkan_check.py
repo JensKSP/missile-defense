@@ -254,6 +254,11 @@ def _require_a_live_layer(wrapper: list[str], env: dict[str, str]) -> None:
             "Ubuntu 24.04 use the LunarG SDK repository."
         )
     print(f"  layer {version} live, canary sees {report['swapchain_images']} swapchain images")
+    print(
+        f"  bare Qt {report['qt_version']} window: "
+        f"{report['vuid_01779_reports']} acquire (01779), "
+        f"{report['vuid_00067_reports']} submit (00067)"
+    )
 
 
 def check_runtime(*, best_practices: bool) -> list[str]:
