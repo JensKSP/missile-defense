@@ -6,13 +6,14 @@ below are what the game and the trainer do on every platform.
 
 ## What ships today
 
-**Three binary packages from one source package.** The split described further
-down has landed; `debian/*.install` is the authority for which file goes where.
+The full Debian build produces **two binary packages** from one source
+package. The Ubuntu 24.04 compatibility build ships only the game.
+See [the Debian packaging files](../debian/) for the install rules.
 
 | Package | Path | What |
 |---|---|---|
 | `missile-defense` | `/usr/games/missile-defense` | the game (renamed from `md_app`) |
-| | `/usr/share/missile-defense/models/` | the bundled learned policy (`.mdp`) |
+| | `/usr/share/missile-defense/models/` | the bundled learned policies (`.mdp`) |
 | | `/usr/share/applications/missile-defense.desktop` | menu entry |
 | | `/usr/share/icons/hicolor/…` | icons the desktop entry resolves |
 | | `/usr/share/man/man6/missile-defense.6.gz` | man page (section 6: games) |
@@ -26,12 +27,10 @@ The game package still contains **no Python at all** — that is the boundary th
 split exists to make into a packaging fact rather than a rule people remember,
 and `test_packages.py` holds it.
 
-There is one runtime data directory, and only one: `/usr/share/missile-defense/models/`,
-holding the bundled `.mdp` policy the game plays natively with no interpreter in
-the process. The SPIR-V shaders are still compiled into the executable at build
-time (`app/CMakeLists.txt`), so nothing about *rendering* is loaded from disk.
-The model is optional — a build without one ships without one, and the game omits
-MODELS from its WATCH AI menu rather than offering an empty list.
+The game loads bundled `.mdp` policies from `/usr/share/missile-defense/models/`.
+The build compiles the SPIR-V shaders into the executable
+([`app/CMakeLists.txt`](../app/CMakeLists.txt)). If the game finds no compatible
+policies, **WATCH AI** shows only the scripted players and **BACK**.
 
 Two build paths exist and that is deliberate: `debian/` (debhelper) is the
 authority for Linux, and CPack produces the Windows NSIS installer and ZIP, plus
@@ -123,11 +122,9 @@ recordings ship in the package, where they would break on the next upload.
 
 ## The split, when the Python side is packaged
 
-**Built.** `debian/control` produces the two binaries below from one source,
-and `python/tests/e2e/test_packages.py` asserts from a staged install tree that
-they really are two products: the game-only tree has no `.py` file in it and its
-menu has no **TRAIN AI** entry, and the full tree resolves the launcher and
-grows one. The division is by *dependency weight*, not by tidiness:
+`debian/control` defines the two packages. The game-only installation still
+shows **TRAIN AI**. Selecting it offers setup help when the trainer is
+missing. A full installation provides the trainer launcher.
 
 | Package | Arch | Contents | Depends |
 |---|---|---|---|
@@ -198,10 +195,9 @@ bindings. Before the tags existed, every such rule went into `Unspecified` and a
 The wheel itself is not built here. `MD_TRAINER_WHEEL` names the artifact the
 `wheels` CI job already produced with cibuildwheel and import-tested, so what
 ships beside the game is that same file rather than a second one nobody has run.
-It is attached to the GitHub release; there is no PyPI publish step yet, so
-`pip install missile-defense` does not resolve and every install path goes
-through the file. Unset — which is every developer build — the game simply has
-nothing to install and says so.
+The Windows and macOS downloads include this wheel for **TRAIN AI**.
+For a separate Python environment, [install from source](BUILDING.md#python-package).
+A development build without a bundled wheel has no wheel to offer.
 
 macOS gets `CPACK_MONOLITHIC_INSTALL` even so. A disk image is a window with
 icons in it, not an installer with checkboxes, so splitting it into two images
@@ -251,13 +247,13 @@ machine.
 
 ## What is pip-installable today
 
-`pip install .` works, and produces an `md` that can `import _md_native`:
+`python -m pip install .` installs `missile_defense` and its native extension.
 
 | Piece | Where |
 |---|---|
 | build backend | `scikit-build-core` — compiles the extension through this same CMake tree, with `MD_BUILD_APP=OFF`, so a NumPy array does not cost a Vulkan SDK |
 | the package | `wheel.packages = ["python/missile_defense"]` |
-| the extension | `install(TARGETS _md_native …)` in `bindings/CMakeLists.txt`, into `${MD_PYTHON_INSTALL_DIR}` — `md` by default, an absolute `dist-packages` path for a distribution build |
+| the extension | `install(TARGETS _md_native …)` in `bindings/CMakeLists.txt`, into `${MD_PYTHON_INSTALL_DIR}` — `missile_defense` for a wheel, an absolute `dist-packages` path for a distribution build |
 | commands | `missile-defense-train` → `missile_defense.training.cli:train` (`[project.scripts]`), `missile-defense-trainer` → `missile_defense.ui.__main__:main` (`[project.gui-scripts]`) |
 | extras | `[train]` = torch, `[trainer]` = PySide6 + psutil + nvidia-ml-py + amdsmi (Linux); neither is ever required |
 

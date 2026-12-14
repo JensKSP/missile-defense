@@ -44,7 +44,7 @@ open build/release/app/md_app.app
 ./build/release/app/md_app.app/Contents/MacOS/md_app --watch
 ```
 
-From here the [main README](../README.md#quick-start) applies unchanged.
+See the [player manual](PLAYING.md) for controls, scoring and recorded games.
 
 ## What the packages are
 

@@ -84,9 +84,9 @@ To publish automatically instead, drop `--draft` from the last step.
 | Platform | Asset | Built on |
 |---|---|---|
 | macOS (Apple silicon) | `missile-defense-<ver>-macos-arm64.dmg` | `macos-15` |
-| Windows | `missile-defense-<ver>-win64.exe`, `…-win64.zip` | MSYS2 CLANG64 |
-| **Ubuntu 26.04 LTS** | `*-ubuntu-26.04.deb` (game, bindings, trainer) | `ubuntu:26.04` |
-| Debian trixie | `*-debian-trixie.deb` (game, bindings, trainer) | `debian:trixie` |
+| Windows | `missile-defense-<ver>-win64.exe`, `…-win64.zip` | MSVC on `windows-2022` |
+| **Ubuntu 26.04 LTS** | `*-ubuntu-26.04.deb` (game and trainer with bindings) | `ubuntu:26.04` |
+| Debian trixie | `*-debian-trixie.deb` (game and trainer with bindings) | `debian:trixie` |
 | Ubuntu 24.04 LTS (compatibility) | `missile-defense_<ver>-1_amd64-ubuntu-24.04.deb` | `ubuntu:24.04` |
 
 Plus `SHA256SUMS` over all of them.
@@ -118,8 +118,8 @@ Two details worth knowing:
 - **It skips when `master` has not moved.** The previous nightly's target commit
   is compared against `HEAD` first. Rebuilding an identical tree costs four
   platforms of runner time and churns the download URLs for nothing.
-- **Marked pre-release**, so it never becomes "Latest release" and
-  `/releases/latest` keeps pointing at a version someone has looked at.
+- **Marked pre-release.** The [release list](https://github.com/JensKSP/missile-defense/releases)
+  also shows numbered builds marked as pre-releases.
 
 Workflow artifacts cannot do this job: they expire after 90 days, they can only
 be downloaded by someone signed in to GitHub, and their URLs are per-run. A

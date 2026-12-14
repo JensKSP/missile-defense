@@ -64,12 +64,29 @@ refilled every wave and never bankable. Those cross at **wave 12**: past it,
 clearing a wave needs more than one kill per interceptor, which is why 1.09
 kills/shot and "dies around wave 16" are the same fact stated twice.
 
-`--skill low|medium|high` runs a deliberately weakened baseline; only `high` is
-the published yardstick. The ladder is built by removing behaviours, so what
-each is worth is measurable — and the answer is lopsided. Ammunition memory
-(`Params::coverage_horizon`, how many seconds ahead the agent remembers its own
-shots) is worth **~78,000 points**; the `cluster_bonus` that waits for MIRV
-spreads to converge is worth **~1,500**. See the README's skill table.
+To reproduce the [published comparison](../README.md#ai-training), run
+the native evaluator from the project root after a
+[Linux release build](../README.md#quick-start). Neither command needs
+the Python trainer.
+
+```sh
+./build/release/agent/md_agent_eval --skill high
+./build/release/agent/md_agent_eval --policy models/learned-high.mdp
+```
+
+Replace `high` after `--skill` with `medium` or `low` to compare the
+other scripted levels. The table shows the results on the canonical block.
+
+| Skill | Mean score | Mean wave | Kills per shot | Wasted shots |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 5,024 | 5.16 | 0.33 | 71% |
+| Medium | 8,296 | 6.22 | 0.49 | 57% |
+| High | 13,687 | 7.16 | 0.73 | 36% |
+
+Only High is the published baseline. For the earlier, unhandicapped
+experiment and the effect of the input limits, see the
+[findings](FINDINGS.md). To compare the bundled agents yourself,
+[watch the same seed twice](PLAYING.md#compare-two-runs).
 
 The trainer draws that ladder as three reference lines. Because a score may only
 be read against seeds it was actually played on, the same three agents are also
@@ -101,6 +118,10 @@ unseen until one checkpoint has been selected on validation; scoring many
 checkpoints on it would simply turn it into another validation set.
 
 ## Your first run
+
+[Set up the trainer](BUILDING.md#trainer-and-python-tools) and activate the
+development environment before running the commands below. For a graphical
+tour, jump to [the trainer window](#watching-and-driving-a-run-from-a-window).
 
 ```bash
 poe bindings          # build the C++ environment for Python
@@ -803,6 +824,13 @@ One seed is evidence about one run, not an architecture. Use the
 then benchmark only its selected checkpoint once on the canonical split.
 
 ## The knobs
+
+![Run parameters showing reward weights, a preview of the command and a memory estimate](images/parameters.png)
+
+The **Objective** tab controls the reward equation. **Learning** covers the
+network and optimization settings. **Run** sets the scale and duration.
+Check the command preview to see which flags you have changed. To review
+a previous run, open **Parameters…** on that run.
 
 All in `TrainConfig` and `PPOConfig` in
 [`python/missile_defense/training/train.py`](../python/missile_defense/training/train.py) and

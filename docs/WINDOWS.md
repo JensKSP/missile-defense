@@ -49,8 +49,8 @@ baked into any of them (it is empty, and harmless, off Windows). Set it permanen
 will not find `Qt6Gui.dll`. An *installed* copy needs nothing: `windeployqt`
 puts Qt beside the binary — see [The installer](#the-installer).
 
-From here the [main README](../README.md#quick-start) applies unchanged — play
-it, then `.\build\release\app\md_app.exe --watch` to hand the crosshair to the
+See the [player manual](PLAYING.md) for controls. Use
+`.\build\release\app\md_app.exe --watch` to hand the crosshair to the
 scripted agent.
 
 ## What the pieces are
