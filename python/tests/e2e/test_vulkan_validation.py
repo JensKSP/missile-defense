@@ -3,22 +3,8 @@
 # Assisted-by: Claude Code (Anthropic)
 """The renderer against `VK_LAYER_KHRONOS_validation`, with nothing excused.
 
-`harness.validation_errors` has no allow-list. It had one entry for most of this
-project's life — `VUID-vkAcquireNextImageKHR-semaphore-01779` — justified by the
-observation that `QVulkanWindow` owns the swapchain and therefore the semaphore.
-The observation was right; the conclusion that it could not be fixed here was
-not. Qt hardcodes two sets of frame resources and then takes whatever swapchain
-the driver's `minImageCount` demands, which is three everywhere tested, so it
-reuses an acquire semaphore whose wait has not retired. An application cannot
-reorder Qt's acquire, but it can decline to run ahead of it, and a
-`vkQueueWaitIdle` in `Renderer::submit` does exactly that.
-
-That leaves a workaround whose necessity is invisible from the code it sits in,
-which is how workarounds outlive their cause. So this file asserts both halves:
-
-* the game raises nothing, across every scenario that renders;
-* a bare `QVulkanWindow` *still does*, so the workaround is still earning its
-  frame of latency — and the day it does not, this fails and says to delete it.
+The game must render cleanly on every Qt version. A separate bare QVulkanWindow
+checks the semaphore reuse defect on older Qt, and its fix on Qt 6.10 and later.
 """
 
 from __future__ import annotations
@@ -97,14 +83,8 @@ def test_the_bundled_model_renders_clean(tmp_path: Path) -> None:
     assert not validation_errors(run)
 
 
-def test_the_qt_workaround_is_still_necessary(tmp_path: Path) -> None:
-    """Fails when Qt is fixed, which is the only time it should.
-
-    This is the evidence that `VUID-vkAcquireNextImageKHR-semaphore-01779` is
-    upstream: the witness contains no line of this project, renders nothing, and
-    still trips it. If that ever stops being true, the `vkQueueWaitIdle` in
-    `Renderer::submit` is buying nothing and costs a frame of CPU/GPU overlap.
-    """
+def test_qt_acquire_semaphore_lifetime(tmp_path: Path) -> None:
+    """Check Qt's frame synchronization independently of the game's workaround."""
     baseline = _baseline_binary()
     if baseline is None:
         pytest.skip("md_vulkan_baseline not built — configure with -DMD_VULKAN_VALIDATION=ON")
@@ -121,6 +101,7 @@ def test_the_qt_workaround_is_still_necessary(tmp_path: Path) -> None:
         env=app_environ(tmp_path),
         check=False,
     )
+    assert result.returncode == 0, f"witness failed:\n{result.stdout}\n{result.stderr}"
     reported = next(
         (json.loads(line) for line in reversed(result.stdout.splitlines()) if line.startswith("{")),
         None,
@@ -142,26 +123,21 @@ def test_the_qt_workaround_is_still_necessary(tmp_path: Path) -> None:
         f"it (Debian/Ubuntu: `sudo apt install vulkan-validationlayers`)."
     )
 
-    # The precondition, not the symptom. Qt allocates `concurrent_frames` sets of
-    # frame resources and then accepts whatever swapchain depth the driver's
-    # `minImageCount` demands; the reuse hazard exists only when the second
-    # number exceeds the first. Where it does not — and lavapipe under Xvfb is
-    # such a driver — there is nothing for the witness to reproduce, and saying
-    # so is honest where failing would be noise.
-    if reported["concurrent_frames"] >= reported["swapchain_images"]:
-        pytest.skip(
-            f"this driver gives Qt a swapchain no deeper than its frame-resource "
-            f"count, so the reuse hazard cannot arise here: {reported}. The "
-            f"workaround in Renderer::submit is still required on drivers that ask "
-            f"for more, which is every one tested on real hardware."
+    # Qt 6.10 moved the fence wait before acquire (qtbase 8fc3bc67df,
+    # QTBUG-135645). Use the runtime of the witness, which can differ from
+    # both the C++ build headers and the Python trainer's bundled Qt.
+    qt_version = tuple(map(int, reported["qt_version"].split(".")[:2]))
+    if qt_version >= (6, 10):
+        assert reported["vuid_01779_reports"] == 0, (
+            f"Qt regressed after the QVulkanWindow synchronization fix: {reported}"
         )
+        return
+
+    if reported["concurrent_frames"] >= reported["swapchain_images"]:
+        pytest.skip(f"this swapchain cannot reproduce the older Qt reuse hazard: {reported}")
 
     assert reported["vuid_01779_reports"] > 0, (
-        f"a bare QVulkanWindow no longer trips "
-        f"VUID-vkAcquireNextImageKHR-semaphore-01779 on a driver where it can "
-        f"({reported}) — Qt appears fixed. Delete the vkQueueWaitIdle workaround "
-        f"in Renderer::submit and this test with it."
+        f"older Qt no longer reproduces VUID-vkAcquireNextImageKHR-semaphore-01779. "
+        f"Check for a backport of QTBUG-135645 before changing Renderer::submit: {reported}"
     )
-    # Qt reuses one semaphore per frame-resource set, so the count of distinct
-    # semaphores named by the violations should never exceed that.
     assert reported["distinct_semaphores"] <= reported["concurrent_frames"], reported

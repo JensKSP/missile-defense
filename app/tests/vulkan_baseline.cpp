@@ -5,21 +5,10 @@
 // A bare `QVulkanWindow` with no project code in it, used to answer one
 // question: when the validation layer complains, is it complaining about us?
 //
-// `Renderer::submit` carries a per-frame `vkQueueWaitIdle` that exists only to
-// stop Qt reusing a swapchain acquire semaphore that still has a wait pending
-// (`VUID-vkAcquireNextImageKHR-semaphore-01779`). That workaround costs a frame
-// of CPU/GPU overlap, so it should be deleted the day Qt no longer needs it —
-// and kept, with evidence, for as long as it does.
-//
-// This program is that evidence. It creates a `QVulkanWindow`, renders nothing
-// at all, and reports how many times the layer raised 01779. Two facts follow
-// from a run of it, and `python/tests/e2e/test_vulkan_validation.py` asserts
-// both:
-//
-//   * it reproduces 01779 with zero lines of this project in the process, so
-//     the defect is upstream and not in `app/renderer.cpp`;
-//   * if it ever stops reproducing it, Qt has been fixed and the workaround in
-//     `Renderer::submit` should go.
+// The game works around VUID-vkAcquireNextImageKHR-semaphore-01779 only on
+// Qt releases before 6.10. Report the loaded Qt version alongside the messages
+// so test_vulkan_validation.py can check both the old defect and its upstream
+// fix (QTBUG-135645) independently of the game's renderer.
 //
 // Built only when MD_VULKAN_VALIDATION is on, because without the layer there is
 // nothing to observe. Never installed.
@@ -94,12 +83,12 @@ class Renderer : public QVulkanWindowRenderer {
             std::printf(R"({"vuid_01779_reports": %d, "distinct_semaphores": %zu, )"
                         R"("concurrent_frames": %d, "swapchain_images": %d, )"
                         R"("messenger_installed": %s, "validation_layer_available": %s, )"
-                        R"("validation_layer_version": "%s"})"
+                        R"("validation_layer_version": "%s", "qt_version": "%s"})"
                         "\n",
                         g_reports, g_semaphores.size(), window_->concurrentFrameCount(),
                         window_->swapChainImageCount(), g_messenger_installed ? "true" : "false",
                         g_layer_available ? "true" : "false",
-                        g_layer_version.toString().toUtf8().constData());
+                        g_layer_version.toString().toUtf8().constData(), qVersion());
             std::fflush(stdout);
             QGuiApplication::quit();
             return;
