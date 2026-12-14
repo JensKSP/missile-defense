@@ -11,14 +11,10 @@ Everything that is not platform-specific — how to play, what the scripted AI i
 the project layout — is in the [main README](../README.md). This page is only the
 macOS delta.
 
-> **Status: built and tested in CI, never run by a human.** This port was written
-> without access to a Mac. The `macos` job in
-> [.github/workflows/ci.yml](../.github/workflows/ci.yml) compiles the renderer
-> and runs all 104 C++ tests — Debug with sanitizers, and Release — on Apple
-> silicon on every push, and they pass: the *simulation* is genuinely verified on
-> arm64 and libc++. What no runner can check is the part that needs a screen.
-> Nobody has yet watched a frame of this. If you have a Mac and it misbehaves,
-> that is a bug worth reporting, not your setup.
+The [macOS packaging job](../.github/workflows/build.yml) builds on Apple
+silicon, runs the native tests in debug and release, and inspects the staged
+application for dependencies on the build machine. Display output and gameplay
+still need testing on a Mac.
 
 ## Quick start
 
@@ -44,7 +40,7 @@ open build/release/app/md_app.app
 ./build/release/app/md_app.app/Contents/MacOS/md_app --watch
 ```
 
-From here the [main README](../README.md#quick-start) applies unchanged.
+See the [player manual](PLAYING.md) for controls, scoring and recorded games.
 
 ## What the packages are
 
@@ -88,27 +84,22 @@ is installed.
 
 ## Packaging
 
-`poe dmg` builds a drag-to-Applications disk image into `build/release/`. The work
-is in [app/deploy_macos.cmake.in](../app/deploy_macos.cmake.in), which runs at
-install time in three steps whose order is forced — each would undo the next:
+`poe dmg` writes a drag-to-Applications disk image to `build/release/`.
+The installer puts `HOW-TO-TRAIN.html` and the optional `MD_TRAINER_WHEEL` in
+`Contents/Resources`, where **TRAIN AI** looks for both. CI compares the bundled
+wheel with the tested arm64 wheel. A wheel in `Contents/MacOS` would be treated
+as unsigned code and prevent signing.
 
-1. **`macdeployqt`** copies the Qt frameworks and the cocoa platform plugin into
-   the bundle and rewrites the executable's load commands. The direct equivalent
-   of `windeployqt` on Windows.
-2. **MoltenVK is copied in by hand**, and its ICD manifest rewritten to point at
-   the copy by a path relative to the bundle. `macdeployqt` cannot do this: it
-   follows link-time dependencies, and `md_app` links the Vulkan *loader*, never
-   the driver — the loader `dlopen`s that from a manifest it locates by path at
-   runtime. [app/main.cpp](../app/main.cpp) aims `VK_DRIVER_FILES` at the bundled
-   manifest before the first Vulkan call, and does nothing when there is none, so
-   a build tree still uses whatever Homebrew installed.
-3. **Everything is signed**, nested code first and the bundle last. Not optional
-   even for a local build: the linker ad-hoc signs every arm64 binary it emits,
-   step 1 invalidated that by rewriting load commands, and an arm64 binary whose
-   signature does not match is killed on launch.
+The [deployment script](../app/deploy_macos.cmake.in) then prepares **Missile Defense.app**.
 
-The result depends on nothing but macOS itself. It is the same promise the
-Windows installer and the .deb make.
+1. `macdeployqt` copies Qt, the Cocoa plugin and the Vulkan loader.
+2. The script adds MoltenVK and rewrites its driver manifest to use the bundled
+   library. It checks the bundled dynamic libraries for Homebrew paths and
+   redirects sibling dependencies such as Brotli to the copies in `Contents/Frameworks`.
+3. The script signs nested code, signs the bundle, then verifies the signature.
+
+The packaging job uses `otool -L` to check the executable and bundled libraries.
+A remaining Homebrew path fails the job before the disk image is uploaded.
 
 ### Signing it for other people
 

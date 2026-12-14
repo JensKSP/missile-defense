@@ -86,6 +86,40 @@ if(NOT icd_json MATCHES "\\.\\./\\.\\./\\.\\./Frameworks/")
 endif()
 file(WRITE "${icd_dir}/MoltenVK_icd.json" "${icd_json}")
 
+# macdeployqt can copy a pair of dylibs but leave one linked to Homebrew
+# or to an @rpath that misses its neighbour (e.g. Brotli 1.2.1). Only
+# redirect references to matching files already staged in Frameworks.
+file(GLOB bundled_libs "${frameworks}/*.dylib")
+foreach(lib IN LISTS bundled_libs)
+  execute_process(COMMAND otool -L "${lib}" OUTPUT_VARIABLE load_commands
+                  COMMAND_ERROR_IS_FATAL ANY)
+  string(REPLACE "\n" ";" lines "${load_commands}")
+  foreach(line IN LISTS lines)
+    string(STRIP "${line}" line)
+    if(NOT line MATCHES "^((/opt/homebrew/|/usr/local/(opt|Cellar|[Hh]omebrew)/|@rpath/)[^ ]+[.]dylib) [(]")
+      continue()
+    endif()
+    set(old "${CMAKE_MATCH_1}")
+    get_filename_component(name "${old}" NAME)
+    if(NOT EXISTS "${frameworks}/${name}")
+      if(old MATCHES "^@rpath/")
+        continue() # May resolve outside Frameworks, e.g. in the OS Swift runtime.
+      endif()
+      message(FATAL_ERROR "${lib} requires ${old}, missing from the bundle")
+    endif()
+    if(lib STREQUAL "${frameworks}/${name}")
+      # otool lists a dylib's own install name before its dependencies.
+      if(NOT old STREQUAL "@rpath/${name}")
+        execute_process(COMMAND install_name_tool -id "@rpath/${name}" "${lib}"
+                        COMMAND_ERROR_IS_FATAL ANY)
+      endif()
+    else()
+      execute_process(COMMAND install_name_tool -change "${old}" "@loader_path/${name}" "${lib}"
+                      COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+  endforeach()
+endforeach()
+
 # ---- 3. Signature ------------------------------------------------------------
 # Not optional, even locally: the linker ad-hoc signs every arm64 binary it
 # emits, step 1 rewrote load commands and thereby broke that signature, and an
@@ -101,13 +135,16 @@ if(NOT codesign_id STREQUAL "-")
 endif()
 
 file(GLOB_RECURSE nested_binaries "${frameworks}/*.dylib" "${bundle}/Contents/PlugIns/*.dylib")
-# A Qt framework is a *versioned* bundle, and codesign wants the version
-# directory rather than the symlinked root, which it can reject as an
-# unrecognised layout. [A-Z] is one character, so it takes Versions/A and leaves
-# the Versions/Current symlink alone.
-file(GLOB framework_versions LIST_DIRECTORIES true "${frameworks}/*.framework/Versions/[A-Z]")
+# Sign each real version directory once, irrespective of how Qt named it.
+# Versions/Current is a symlink to one of these directories.
+file(GLOB framework_versions LIST_DIRECTORIES true "${frameworks}/*.framework/Versions/*")
+foreach(version IN LISTS framework_versions)
+  if(IS_DIRECTORY "${version}" AND NOT IS_SYMLINK "${version}")
+    list(APPEND nested_binaries "${version}")
+  endif()
+endforeach()
 message(STATUS "codesign: signing as '${codesign_id}'")
-foreach(item IN LISTS nested_binaries framework_versions)
+foreach(item IN LISTS nested_binaries)
   execute_process(COMMAND codesign ${sign_args} "${item}" RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
     message(FATAL_ERROR "codesign failed on ${item} (code ${rc})")

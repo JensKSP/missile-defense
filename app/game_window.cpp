@@ -33,6 +33,20 @@
 #include <system_error>
 
 namespace md {
+namespace {
+
+// The installer puts the wheel and HOW-TO-TRAIN.html together. On macOS
+// Contents/MacOS is reserved for code, so both files live in Resources.
+std::filesystem::path trainer_resources() {
+    const std::filesystem::path here{QCoreApplication::applicationDirPath().toStdString()};
+#ifdef __APPLE__
+    return here.parent_path() / "Resources";
+#else
+    return here;
+#endif
+}
+
+} // namespace
 
 GameWindow::GameWindow(bool silent) : silent_{silent} {
     sim_.reset(seed_);
@@ -52,8 +66,7 @@ GameWindow::GameWindow(bool silent) : silent_{silent} {
         std::error_code probe;
         return std::filesystem::is_regular_file(candidate, probe);
     };
-    machine_.wheel = install::shipped_wheel(
-        std::filesystem::path{QCoreApplication::applicationDirPath().toStdString()});
+    machine_.wheel = install::shipped_wheel(trainer_resources());
     machine_.wheel_version = install::wheel_version(machine_.wheel);
     refresh_train_offer();
     // The bundled agent, if this build ships one. A missing file is the normal
@@ -1016,9 +1029,7 @@ void GameWindow::open_replays() {
 /// that has real typography and a clipboard. `QDesktopServices` is in Qt6::Gui,
 /// which is already linked; this needs no QtWidgets and no new dependency.
 void GameWindow::open_instructions() {
-    const std::filesystem::path page =
-        std::filesystem::path{QCoreApplication::applicationDirPath().toStdString()} /
-        "HOW-TO-TRAIN.html";
+    const std::filesystem::path page = trainer_resources() / "HOW-TO-TRAIN.html";
     std::error_code probe;
     const QUrl url = std::filesystem::is_regular_file(page, probe)
                          ? QUrl::fromLocalFile(QString::fromStdString(page.string()))

@@ -174,11 +174,8 @@ endif()
 if(MD_VULKAN_VALIDATION)
   target_compile_definitions(md_app PRIVATE MD_VULKAN_VALIDATION)
 
-  # The upstream-ownership witness for the `vkQueueWaitIdle` in
-  # `Renderer::submit`. A bare QVulkanWindow with none of this project in it;
-  # `test_vulkan_validation.py` runs it to prove the VUID that workaround exists
-  # for is Qt's, and to notice the day Qt stops raising it. Never installed, and
-  # built only here, where the layer it needs is already a build-time choice.
+  # A bare QVulkanWindow lets test_vulkan_validation.py distinguish the
+  # pre-6.10 Qt semaphore issue from a regression in the game. Never installed.
   add_executable(md_vulkan_baseline tests/vulkan_baseline.cpp)
   set_target_properties(md_vulkan_baseline PROPERTIES AUTOMOC ON)
   target_link_libraries(md_vulkan_baseline PRIVATE Qt6::Gui md::warnings)
@@ -218,7 +215,7 @@ if(MD_TRAINER_WHEEL)
   if(NOT EXISTS "${MD_TRAINER_WHEEL}")
     message(FATAL_ERROR "MD_TRAINER_WHEEL names a file that does not exist: ${MD_TRAINER_WHEEL}")
   endif()
-  # `app/install.cpp` looks for `missile_defense-*.whl` beside the binary, so the
+  # `app/install.cpp` looks for `missile_defense-*.whl` beside HOW-TO-TRAIN.html, so the
   # name is the contract and a renamed copy would simply not be found.
   get_filename_component(md_wheel_name "${MD_TRAINER_WHEEL}" NAME)
   if(NOT md_wheel_name MATCHES "^missile_defense-.*\\.whl$")
@@ -226,11 +223,9 @@ if(MD_TRAINER_WHEEL)
       "MD_TRAINER_WHEEL must be a file called missile_defense-<version>-<tags>.whl; "
       "app/install.cpp finds it by that name. Got: ${md_wheel_name}")
   endif()
-  if(WIN32)
-    install(FILES "${MD_TRAINER_WHEEL}" DESTINATION . COMPONENT game)
-  elseif(APPLE)
-    install(FILES "${MD_TRAINER_WHEEL}"
-      DESTINATION "md_app.app/Contents/MacOS" COMPONENT game)
+  # A wheel is a ZIP archive. In Contents/MacOS, codesign would expect signed code.
+  if(WIN32 OR APPLE)
+    install(FILES "${MD_TRAINER_WHEEL}" DESTINATION "${md_doc_dir}" COMPONENT game)
   else()
     message(WARNING
       "MD_TRAINER_WHEEL is set on a platform where the trainer is a package. "

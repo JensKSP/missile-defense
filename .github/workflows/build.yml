@@ -152,14 +152,7 @@ jobs:
       - name: Build the disk image
         run: poe dmg
 
-      - name: The image carries two applications, not one
-        # macOS has no installer with checkboxes: the disk image is a window
-        # with icons in it, and a person drags what they want. So "the trainer
-        # is optional" is expressed as a *second .app* — which means the claim
-        # to check is that there are two, that they are distinguishable, and
-        # that the trainer's one is self-contained (nothing inside a bundle is
-        # ever on sys.path, so a payload outside Contents/Resources is a
-        # trainer that starts and cannot import itself).
+      - name: Check the single game bundle and its optional trainer wheel
         shell: bash
         run: |
           set -euo pipefail
@@ -188,8 +181,9 @@ jobs:
           # Unconditional, exactly like the Windows leg (its comment carries
           # the story): the guard used to test an environment variable no step
           # ever set, so the check never ran.
-          ls "$game/Contents/MacOS/"missile_defense-*.whl || {
-            echo "::error::no trainer wheel was staged inside the bundle" >&2
+          # A wheel is a resource. codesign treats files in MacOS as nested code.
+          cmp "$GITHUB_WORKSPACE"/wheel/*.whl "$game/Contents/Resources/"missile_defense-*.whl || {
+            echo "::error::the bundled trainer wheel is missing or differs from the tested wheel" >&2
             exit 1
           }
 
@@ -234,8 +228,8 @@ jobs:
           # the executable and every dylib beside it is what catches a load
           # command macdeployqt did not rewrite — invisible on this machine,
           # fatal on every other.
-          leaked=$(otool -L "$app/Contents/MacOS/md_app" "$app/Contents/Frameworks/"*.dylib \
-            | grep -E '/(opt|usr/local)/homebrew|/opt/homebrew|/usr/local/Cellar' || true)
+          links=$(otool -L "$app/Contents/MacOS/md_app" "$app/Contents/Frameworks/"*.dylib)
+          leaked=$(grep -E '/opt/homebrew/|/usr/local/(opt|Cellar|[Hh]omebrew)/' <<< "$links" || true)
           if [ -n "$leaked" ]; then
             echo "::error::the bundle still links against Homebrew:" >&2
             echo "$leaked" >&2

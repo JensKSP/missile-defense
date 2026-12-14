@@ -131,8 +131,8 @@ struct Machine {
 
 /// The wheel this build shipped beside itself, or empty.
 ///
-/// One directory, not a search: an installer puts it next to the binary, and
-/// looking further up would start finding other people's wheels.
+/// Inspect only the directory supplied by the caller. Looking further up
+/// would start finding other people's wheels.
 [[nodiscard]] std::filesystem::path shipped_wheel(const std::filesystem::path& beside);
 
 /// The version out of a wheel filename, or empty when it is not one.

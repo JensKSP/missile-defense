@@ -133,19 +133,26 @@ affordance:
    test — which is how "did it render correctly?" is checked without capturing a
    pixel.
 
-> **There is no allow-list, and adding one back needs a very good argument.** Two
-> validation errors were baselined when this suite first ran, and both are now
-> fixed rather than excused: `VkShaderModuleCreateInfo-pCode-08740`, which was an
-> instance declaring `apiVersion = 0`, and
-> `VUID-vkAcquireNextImageKHR-semaphore-01779`, which is a genuine `QVulkanWindow`
-> defect worked around in `Renderer::submit`. A baseline of errors we have decided
-> to live with stops being a to-do and becomes background noise, and every
-> renderer change after it gets reviewed against a dirty baseline.
+The game has no validation allow-list. A separate executable,
+[`md_vulkan_baseline`](../app/tests/vulkan_baseline.cpp), opens a bare
+`QVulkanWindow` and reports the loaded Qt version, validation layer and
+swapchain depth. The [test](../python/tests/e2e/test_vulkan_validation.py)
+requires a live validation layer and debug messenger.
 
-`app/tests/vulkan_baseline.cpp` is a bare `QVulkanWindow` with none of this
-project in it. `test_vulkan_validation.py` runs it to prove that 01779 is Qt's
-and not ours, and — more usefully — to fail the day Qt stops raising it, because
-that is the day the workaround should be deleted.
+* Before Qt 6.10, the bare window can reuse an acquire semaphore while its
+  previous wait is still pending. On a deep enough swapchain the test expects
+  `VUID-vkAcquireNextImageKHR-semaphore-01779` from the bare window.
+* [Qt 6.10 fixed the acquire fence ordering](https://github.com/qt/qtbase/commit/8fc3bc67df2baf23ccd70802cfafc4d2153282e9).
+  On these versions the bare window must report zero occurrences of 01779,
+  regardless of swapchain depth.
+
+Presentation has a [separate semaphore lifetime](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+Removing the queue wait on Qt 6.10.2 triggered
+`VUID-vkQueueSubmit-pSignalSemaphores-00067` in all four runtime scenarios
+with lavapipe and validation layer 1.4.341. The game keeps the wait on every
+Qt version. `poe vulkan-runtime` prints both counts for the bare window
+before checking the game. A clean acquire alone cannot justify removing the
+wait.
 
 ## The TDD loop
 

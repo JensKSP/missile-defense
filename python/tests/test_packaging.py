@@ -17,6 +17,7 @@ import ast
 import importlib
 import sys
 import tomllib
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 
 import missile_defense
@@ -154,10 +155,11 @@ def test_the_extension_is_not_tied_to_the_interpreter_that_built_it() -> None:
     native = pytest.importorskip(
         "missile_defense._md_native", reason="the native binding is not built"
     )
-    # `.pyd` on Windows, `.abi3.so` elsewhere — CPython's limited-API name is
-    # the untagged one there, so "abi3 is in the filename" is not the test.
-    expected = ".pyd" if sys.platform == "win32" else ".abi3.so"
-    assert Path(native.__file__).name == f"_md_native{expected}", (
+    # CPython 3.15 adds .abi3t.so (PEP 803). Accept only stable names the
+    # running interpreter can load, never a CPython minor tag or an untagged .so.
+    stable = {".pyd"} if sys.platform == "win32" else {".abi3.so", ".abi3t.so"}
+    expected = {f"_md_native{suffix}" for suffix in stable.intersection(EXTENSION_SUFFIXES)}
+    assert Path(native.__file__).name in expected, (
         f"built for one interpreter rather than the stable ABI: {native.__file__}"
     )
 
