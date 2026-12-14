@@ -36,7 +36,7 @@ endif()
 # ---- 1. Qt -------------------------------------------------------------------
 message(STATUS "macdeployqt: bundling Qt into ${bundle}")
 execute_process(
-  COMMAND "${macdeployqt}" "${bundle}" -always-overwrite -no-codesign
+  COMMAND "${macdeployqt}" "${bundle}" -always-overwrite
   RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "macdeployqt failed (code ${rc})")
@@ -135,13 +135,16 @@ if(NOT codesign_id STREQUAL "-")
 endif()
 
 file(GLOB_RECURSE nested_binaries "${frameworks}/*.dylib" "${bundle}/Contents/PlugIns/*.dylib")
-# A Qt framework is a *versioned* bundle, and codesign wants the version
-# directory rather than the symlinked root, which it can reject as an
-# unrecognised layout. [A-Z] is one character, so it takes Versions/A and leaves
-# the Versions/Current symlink alone.
-file(GLOB framework_versions LIST_DIRECTORIES true "${frameworks}/*.framework/Versions/[A-Z]")
+# Sign each real version directory once, irrespective of how Qt named it.
+# Versions/Current is a symlink to one of these directories.
+file(GLOB framework_versions LIST_DIRECTORIES true "${frameworks}/*.framework/Versions/*")
+foreach(version IN LISTS framework_versions)
+  if(IS_DIRECTORY "${version}" AND NOT IS_SYMLINK "${version}")
+    list(APPEND nested_binaries "${version}")
+  endif()
+endforeach()
 message(STATUS "codesign: signing as '${codesign_id}'")
-foreach(item IN LISTS nested_binaries framework_versions)
+foreach(item IN LISTS nested_binaries)
   execute_process(COMMAND codesign ${sign_args} "${item}" RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
     message(FATAL_ERROR "codesign failed on ${item} (code ${rc})")
