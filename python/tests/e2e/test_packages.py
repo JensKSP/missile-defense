@@ -207,9 +207,10 @@ def exported_policy(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: is how a *checkout* offers a trainer) and either installed launcher. Matched
 #: as prefixes, so `python3.12` and `python3-config` go too.
 FORBIDDEN_ON_PATH = ("python", "missile-defense-trainer", "missile-defense-train")
+SYSTEM_BIN_DIRS = (Path("/usr/bin"), Path("/bin"))
 
 
-def _graphics_shim(sandbox: Path) -> Path:
+def _graphics_shim(sandbox: Path, sources: tuple[Path, ...] = SYSTEM_BIN_DIRS) -> Path:
     """`/usr/bin` mirrored, minus anything that would defeat the test.
 
     The promise here is that the *game* cannot find an interpreter, so
@@ -228,16 +229,33 @@ def _graphics_shim(sandbox: Path) -> Path:
     if shim.exists():
         return shim
     shim.mkdir(parents=True)
-    for source in (Path("/usr/bin"), Path("/bin")):
+    for source in sources:
         if not source.is_dir():
             continue
         for entry in source.iterdir():
             if entry.name.startswith(FORBIDDEN_ON_PATH):
                 continue
             link = shim / entry.name
-            if not link.exists():
+            # The destination may itself be a link to a dangling system symlink.
+            if not os.path.lexists(link):
                 link.symlink_to(entry)
     return shim
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the Xvfb PATH mirror is Unix-only")
+def test_graphics_shim_handles_aliased_bin_directories(tmp_path: Path) -> None:
+    """A merged /usr exposes the same dangling links through both directories."""
+    binaries = tmp_path / "usr" / "bin"
+    binaries.mkdir(parents=True)
+    (binaries / "broken").symlink_to("missing")
+    (binaries / "xvfb-run").touch()
+    (binaries / "python3").touch()
+    alias = tmp_path / "bin"
+    alias.symlink_to(binaries, target_is_directory=True)
+
+    shim = _graphics_shim(tmp_path, (binaries, alias))
+    assert (shim / "xvfb-run").samefile(binaries / "xvfb-run")
+    assert not (shim / "python3").is_symlink()
 
 
 def _pathless_environ(sandbox: Path, tree: Path | None) -> dict[str, str]:

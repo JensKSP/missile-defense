@@ -276,15 +276,14 @@ It is checked now rather than assumed, in three places, because the failure is
 silent by nature:
 
 * `bindings/CMakeLists.txt` reads the target's own `SUFFIX` after the fact and
-  compares it to nanobind's `NB_SUFFIX_S`. Not a match on the string `abi3`:
-  the limited-API suffix is `.abi3.so` on Linux and macOS but a plain `.pyd` on
-  Windows, so the literal would fail every correct Windows build.
-* The top-level file turns that into a **fatal error** when
-  `MD_INSTALL_PYTHON_PACKAGE` is on. A developer build may be tied to one
-  interpreter; a build that is being packaged may not.
-* Each packaging job asserts the shipped filename — the trainer `.deb`'s
-  contents, the staged NSIS component, the macOS trainer bundle — and `test_packaging.py`
-  asserts both the declaration and the built artifact.
+  compares it to nanobind's `NB_SUFFIX_S`. Windows uses a plain `.pyd`.
+  Linux and macOS use `.abi3.so` or, on compatible Python 3.15+ builds,
+  [`.abi3t.so`](https://peps.python.org/pep-0803/).
+* The top-level file stops configuration if `MD_INSTALL_PYTHON_PACKAGE`
+  is on and the extension targets just one interpreter.
+* `test_packaging.py` imports the built module and checks its name against
+  the stable suffixes the running interpreter supports. The release wheel
+  jobs still build on CPython 3.12 and target `cp312-abi3`.
 
 ### `MD_PREBUILT_PYTHON_MODULE`, and why nothing sets it any more
 
