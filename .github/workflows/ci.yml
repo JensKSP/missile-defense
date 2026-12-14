@@ -185,7 +185,11 @@ jobs:
         # enabled — which is what makes "did it render correctly?" checkable
         # without capturing a single pixel.
         run: |
-          cmake --preset debug -DMD_SANITIZE=OFF
+          # Keep the instrumented game and the Python extension in separate
+          # builds. Poe reconfigures debug before each test task. If it builds
+          # bindings too, it overwrites the release module with one that
+          # requires the ASan runtime in the Python interpreter.
+          cmake --preset debug -DMD_BUILD_BINDINGS=OFF
           cmake --build --preset debug
           python3 -m tools.build_bindings || pip install --break-system-packages -e .
 

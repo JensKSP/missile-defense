@@ -116,6 +116,17 @@ The debug, profile and coverage presets prefer Clang on Linux. Install the
 matching LLVM tools for formatting, static analysis and coverage. The app
 tests use Xvfb on Linux. Vulkan checks need a driver and validation layers.
 
+On Linux, build the debug game and the release Python extension separately
+before running the application tests. Otherwise the debug build can overwrite
+the extension with a version that expects AddressSanitizer in Python. If an
+import fails with an undefined `__asan_` symbol, repeat these steps.
+
+```sh
+cmake --preset debug -DMD_BUILD_BINDINGS=OFF
+poe bindings
+poe test-app
+```
+
 | Task | Command |
 | --- | --- |
 | Build and launch the game | `poe app` |
